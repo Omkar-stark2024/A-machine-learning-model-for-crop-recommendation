@@ -1,0 +1,248 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Crop Recommender - Live UI</title>
+  <style>
+    :root {
+      --card: rgba(7,18,38,0.78);
+      --accent: #16a34a;
+      --muted: #9aa7b2;
+      --glass: rgba(255,255,255,0.02);
+    }
+    html,body{height:100%;margin:0;font-family:Inter,system-ui,Segoe UI,Roboto,Arial;color:#eaf3ff}
+    body {
+      background-image: url('/static/images/farm_bg.jpg');
+      background-size: cover;
+      background-position: center;
+      background-attachment: fixed;
+      background-color: #071226;
+    }
+    .overlay { position: fixed; inset:0; background:linear-gradient(rgba(2,6,15,0.55), rgba(2,6,15,0.55)); z-index:0; pointer-events:none; }
+    .wrap{position:relative;z-index:2;max-width:1100px;margin:36px auto;padding:18px}
+    header{display:flex;align-items:center;gap:12px}
+    h1{margin:0;font-size:1.5rem}
+    .grid{display:grid;grid-template-columns:1fr 420px;gap:18px;margin-top:18px}
+    .card{background:var(--card);padding:18px;border-radius:12px;backdrop-filter:blur(6px);border:1px solid rgba(255,255,255,0.03)}
+    label{display:block;color:var(--muted);margin-bottom:6px;font-size:0.9rem}
+    input[type=number]{width:100%;padding:10px;border-radius:8px;border:1px solid rgba(255,255,255,0.06);background:var(--glass);color:inherit}
+    .row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+    button{background:var(--accent);border:none;padding:10px 14px;border-radius:10px;color:#032;cursor:pointer;font-weight:700}
+    button.ghost{background:transparent;border:1px solid rgba(255,255,255,0.06);color:var(--muted)}
+    .small{font-size:0.86rem;color:var(--muted)}
+    .crop-img{width:180px;height:110px;object-fit:cover;border-radius:10px;border:1px solid rgba(255,255,255,0.04)}
+    .prob-item{display:flex;justify-content:space-between;padding:8px;border-radius:8px;background:rgba(255,255,255,0.02);margin-bottom:8px}
+    footer{margin-top:18px;color:var(--muted);font-size:0.85rem}
+    @media(max-width:980px){.grid{grid-template-columns:1fr}}
+  </style>
+</head>
+<body>
+  <div class="overlay"></div>
+  <div class="wrap">
+    <header>
+      <div>
+        <h1>Crop Recommender — Live</h1>
+        <div class="small">Enter soil & weather parameters, press Predict. Uses backend at same origin (or uses configured API base).</div>
+      </div>
+    </header>
+
+    <div class="grid">
+      <div class="card">
+        <form id="form">
+          <div class="row">
+            <div>
+              <label for="N">Nitrogen (N)</label>
+              <input id="N" type="number" step="any" value="80" required>
+            </div>
+            <div>
+              <label for="P">Phosphorus (P)</label>
+              <input id="P" type="number" step="any" value="30" required>
+            </div>
+          </div>
+
+          <div class="row" style="margin-top:12px">
+            <div>
+              <label for="K">Potassium (K)</label>
+              <input id="K" type="number" step="any" value="20" required>
+            </div>
+            <div>
+              <label for="temperature">Temperature (°C)</label>
+              <input id="temperature" type="number" step="any" value="25" required>
+            </div>
+          </div>
+
+          <div class="row" style="margin-top:12px">
+            <div>
+              <label for="humidity">Humidity (%)</label>
+              <input id="humidity" type="number" step="any" value="60" required>
+            </div>
+            <div>
+              <label for="ph">Soil pH</label>
+              <input id="ph" type="number" step="any" value="6.5" required>
+            </div>
+          </div>
+
+          <div style="margin-top:12px">
+            <label for="rainfall">Rainfall (mm)</label>
+            <input id="rainfall" type="number" step="any" value="100" required>
+          </div>
+
+          <div style="margin-top:14px;display:flex;gap:10px">
+            <button id="predictBtn" type="submit">Predict</button>
+            <button id="debugBtn" type="button" class="ghost">Debug (scaled)</button>
+            <button id="clearBtn" type="button" class="ghost">Clear</button>
+          </div>
+        </form>
+
+        <div id="status" class="small" style="margin-top:12px"></div>
+      </div>
+
+      <div class="card" id="resultCard">
+        <div class="small">Top prediction</div>
+        <h2 id="topCrop">—</h2>
+        <div id="notes" class="small">No prediction yet</div>
+
+        <div id="details" style="display:none;margin-top:12px">
+          <div style="display:flex;gap:12px;align-items:center">
+            <img id="cropImg" class="crop-img" src="/static/images/placeholder.jpg" alt="crop image" />
+            <div>
+              <div id="cropName" style="font-weight:700"></div>
+              <div id="cropDur" class="small" style="margin-top:6px"></div>
+            </div>
+          </div>
+
+          <div style="margin-top:12px">
+            <div style="font-weight:700">Diseases & pests</div>
+            <div id="diseases" class="small"></div>
+          </div>
+
+          <div style="margin-top:10px">
+            <div style="font-weight:700">Pesticides / fertilizers (guidance)</div>
+            <div id="pests" class="small"></div>
+          </div>
+
+          <div style="margin-top:12px">
+            <div style="font-weight:700">Top candidates</div>
+            <div id="probs" style="margin-top:8px"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <footer class="small">Make sure images are in <code>static/images/</code> and named lowercase (e.g., <code>rice.jpg</code>).</footer>
+  </div>
+
+  <script>
+    // If the HTML is served by Flask, fetch will use same origin.
+    // If opened directly, fallback to this host:
+    const fallbackApi = 'http://10.203.29.221:5000';
+    const apiBase = (window.location.origin && window.location.origin !== 'null') ? window.location.origin : fallbackApi;
+
+    const form = document.getElementById('form');
+    const status = document.getElementById('status');
+    const topCrop = document.getElementById('topCrop');
+    const notes = document.getElementById('notes');
+    const details = document.getElementById('details');
+    const cropImg = document.getElementById('cropImg');
+    const cropName = document.getElementById('cropName');
+    const cropDur = document.getElementById('cropDur');
+    const diseases = document.getElementById('diseases');
+    const pests = document.getElementById('pests');
+    const probsDiv = document.getElementById('probs');
+
+    function showStatus(msg) { status.textContent = msg; }
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      showStatus('Requesting prediction…');
+      details.style.display = 'none';
+      topCrop.textContent = '—';
+      notes.textContent = 'Working…';
+
+      const payload = {
+        N: parseFloat(document.getElementById('N').value),
+        P: parseFloat(document.getElementById('P').value),
+        K: parseFloat(document.getElementById('K').value),
+        temperature: parseFloat(document.getElementById('temperature').value),
+        humidity: parseFloat(document.getElementById('humidity').value),
+        ph: parseFloat(document.getElementById('ph').value),
+        rainfall: parseFloat(document.getElementById('rainfall').value),
+        model: 'nb'
+      };
+
+      try {
+        const res = await fetch(apiBase + '/predict', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify(payload)
+        });
+
+        if (!res.ok) {
+          const err = await res.json().catch(()=>({error:res.statusText}));
+          showStatus('Error: ' + (err.error || res.statusText));
+          notes.textContent = 'Error';
+          return;
+        }
+
+        const data = await res.json();
+        showStatus('Prediction received');
+        topCrop.textContent = data.crop || '—';
+        notes.textContent = data.crop_info && data.crop_info.notes ? data.crop_info.notes : 'No crop info available.';
+
+        if (data.crop_info) {
+          details.style.display = 'block';
+          cropName.textContent = data.crop || '';
+          cropDur.textContent = 'Duration: ' + (data.crop_info.growth_duration || 'N/A');
+          diseases.textContent = (data.crop_info.common_diseases || []).join(', ');
+          pests.textContent = (data.crop_info.pesticides_fertilizers || []).join(', ');
+          // show image with fallback to placeholder
+          const imgPath = data.crop_info.image || '/static/images/placeholder.jpg';
+          cropImg.src = imgPath;
+        } else {
+          details.style.display = 'none';
+        }
+
+        // top probabilities listing
+        probsDiv.innerHTML = '';
+        (data.probs || []).forEach(p => {
+          const el = document.createElement('div');
+          el.className = 'prob-item';
+          el.innerHTML = `<div>${p.crop}</div><div>${(p.prob*100).toFixed(1)}%</div>`;
+          probsDiv.appendChild(el);
+        });
+
+      } catch (err) {
+        console.error(err);
+        showStatus('Request failed — check backend in terminal.');
+      }
+    });
+
+    document.getElementById('debugBtn').addEventListener('click', async () => {
+      showStatus('Requesting debug vector…');
+      const payload = {
+        N: parseFloat(document.getElementById('N').value),
+        P: parseFloat(document.getElementById('P').value),
+        K: parseFloat(document.getElementById('K').value),
+        temperature: parseFloat(document.getElementById('temperature').value),
+        humidity: parseFloat(document.getElementById('humidity').value),
+        ph: parseFloat(document.getElementById('ph').value),
+        rainfall: parseFloat(document.getElementById('rainfall').value)
+      };
+      try {
+        const res = await fetch(apiBase + '/debug', {
+          method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(payload)
+        });
+        const j = await res.json();
+        showStatus('Debug returned — opening window');
+        const w = window.open('','_blank');
+        w.document.write('<pre>' + JSON.stringify(j, null, 2) + '</pre>');
+      } catch (e) { console.error(e); showStatus('Debug failed'); }
+    });
+
+    document.getElementById('clearBtn').addEventListener('click', () => {
+      form.reset(); topCrop.textContent = '—'; details.style.display = 'none'; status.textContent = '';
+    });
+  </script>
+</body>
+</html>
